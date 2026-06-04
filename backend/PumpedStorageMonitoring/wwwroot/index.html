@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>抽水蓄能电站状态监测与过渡过程分析系统</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <h1>抽水蓄能电站状态监测与过渡过程分析系统</h1>
+            <div class="header-info">
+                <span id="current-time"></span>
+                <span class="connection-status" id="connection-status">● 已连接</span>
+            </div>
+        </header>
+
+        <div class="main-content">
+            <aside class="units-sidebar">
+                <h2>机组概览</h2>
+                <div class="units-grid" id="units-grid">
+                </div>
+                <div class="alarms-summary">
+                    <h3>告警汇总</h3>
+                    <div class="alarm-count">
+                        <span class="level3" id="alarm-level3">0</span>
+                        <label>三级告警</label>
+                    </div>
+                    <div class="alarm-count">
+                        <span class="level2" id="alarm-level2">0</span>
+                        <label>二级告警</label>
+                    </div>
+                    <div class="alarm-count">
+                        <span class="level1" id="alarm-level1">0</span>
+                        <label>一级告警</label>
+                    </div>
+                </div>
+                <div class="blackstart-summary">
+                    <h3>黑启动就绪</h3>
+                    <div id="blackstart-status-container">
+                    </div>
+                </div>
+            </aside>
+
+            <main class="monitoring-area">
+                <div class="tabs-container">
+                    <div class="tabs">
+                        <button class="tab-btn active" data-tab="monitoring">机组监测</button>
+                        <button class="tab-btn" data-tab="cavitation">空化监测</button>
+                        <button class="tab-btn" data-tab="synergistic">协同控制</button>
+                        <button class="tab-btn" data-tab="torsional">扭振监测</button>
+                        <button class="tab-btn" data-tab="blackstart">黑启动</button>
+                    </div>
+
+                    <div class="tab-content active" id="tab-monitoring">
+                        <div class="unit-detail">
+                            <div class="unit-header">
+                                <h2 id="selected-unit-name">1号机组</h2>
+                                <div class="unit-condition" id="unit-condition">
+                                    <span class="condition-badge">停机</span>
+                                </div>
+                            </div>
+
+                            <div class="diagram-container">
+                                <canvas id="unit-diagram" width="800" height="500"></canvas>
+                            </div>
+
+                            <div class="key-parameters">
+                                <h3>关键参数</h3>
+                                <div class="params-grid" id="params-grid">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="tab-content" id="tab-cavitation">
+                        <div class="feature-panel">
+                            <h3>水泵水轮机空化监测</h3>
+                            <div class="cavitation-status" id="cavitation-status">
+                                <div class="status-card">
+                                    <label>空化强度等级</label>
+                                    <value id="cavitation-level">--</value>
+                                </div>
+                                <div class="status-card">
+                                    <label>调制指数</label>
+                                    <value id="modulation-index">--</value>
+                                </div>
+                                <div class="status-card">
+                                    <label>特征频率</label>
+                                    <value id="cavitation-freq">--</value>
+                                </div>
+                                <div class="status-card">
+                                    <label>高频能量</label>
+                                    <value id="high-freq-energy">--</value>
+                                </div>
+                            </div>
+                            <div class="chart-container">
+                                <h5>解调频谱图 (希尔伯特变换)</h5>
+                                <canvas id="cavitation-spectrum" class="chart-canvas"></canvas>
+                            </div>
+                            <div class="recommendation-box" id="cavitation-recommendation">
+                                <h5>运行建议</h5>
+                                <p id="cavitation-suggestion">暂无建议</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="tab-content" id="tab-synergistic">
+                        <div class="feature-panel">
+                            <h3>球阀与导叶协同控制优化</h3>
+                            <div class="control-selector">
+                                <label>切换类型：</label>
+                                <select id="transition-select">
+                                    <option value="0_1">停机 → 发电</option>
+                                    <option value="1_0">发电 → 停机</option>
+                                    <option value="0_2">停机 → 抽水</option>
+                                    <option value="2_0">抽水 → 停机</option>
+                                    <option value="1_2">发电 → 抽水</option>
+                                    <option value="2_1">抽水 → 发电</option>
+                                </select>
+                                <button id="optimize-btn" class="btn-primary">计算最优时序</button>
+                            </div>
+                            <div class="optimization-result" id="optimization-result">
+                                <div class="status-card">
+                                    <label>预估压力上升</label>
+                                    <value id="est-pressure-rise">--</value>
+                                </div>
+                                <div class="status-card">
+                                    <label>预估转速上升</label>
+                                    <value id="est-speed-rise">--</value>
+                                </div>
+                                <div class="status-card">
+                                    <label>预估总时间</label>
+                                    <value id="est-total-time">--</value>
+                                </div>
+                                <div class="status-card">
+                                    <label>适应度评分</label>
+                                    <value id="fitness-score">--</value>
+                                </div>
+                            </div>
+                            <div class="chart-container">
+                                <h5>甘特图 - 推荐时序</h5>
+                                <canvas id="gantt-chart" class="chart-canvas"></canvas>
+                            </div>
+                            <div class="recommendation-box">
+                                <h5>推荐操作时序</h5>
+                                <p id="synergistic-suggestion">选择切换类型并点击"计算最优时序"</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="tab-content" id="tab-torsional">
+                        <div class="feature-panel">
+                            <h3>轴系扭振监测</h3>
+                            <div class="torsional-status" id="torsional-status">
+                                <div class="status-card">
+                                    <label>瞬时扭矩</label>
+                                    <value id="inst-torque">--</value>
+                                </div>
+                                <div class="status-card">
+                                    <label>振荡幅值</label>
+                                    <value id="osc-amplitude">--</value>
+                                </div>
+                                <div class="status-card">
+                                    <label>振荡频率</label>
+                                    <value id="osc-freq">--</value>
+                                </div>
+                                <div class="status-card">
+                                    <label>扭振能量</label>
+                                    <value id="vib-energy">--</value>
+                                </div>
+                            </div>
+                            <div class="life-prediction">
+                                <h4>轴系寿命预估</h4>
+                                <div class="life-status">
+                                    <div class="life-bar-container">
+                                        <div class="life-bar" id="life-bar"></div>
+                                    </div>
+                                    <div class="life-info">
+                                        <div><label>累积损耗：</label><value id="life-consumption">--</value></div>
+                                        <div><label>剩余寿命：</label><value id="remaining-life">--</value></div>
+                                        <div><label>风险等级：</label><value id="risk-level">--</value></div>
+                                    </div>
+                                </div>
+                                <button id="reset-damage-btn" class="btn-secondary">重置累积损伤</button>
+                            </div>
+                            <div class="chart-container">
+                                <h5>扭矩波形 (近5秒)</h5>
+                                <canvas id="torque-waveform" class="chart-canvas"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="tab-content" id="tab-blackstart">
+                        <div class="feature-panel">
+                            <h3>黑启动能力评估</h3>
+                            <div class="blackstart-overview" id="blackstart-overview">
+                            </div>
+                            <div class="blackstart-details" id="blackstart-details">
+                                <h4>子系统状态</h4>
+                                <div class="subsystem-grid" id="subsystem-grid">
+                                </div>
+                            </div>
+                            <div class="blackstart-times">
+                                <h4>预估时间</h4>
+                                <div class="time-cards">
+                                    <div class="status-card">
+                                        <label>启动时间</label>
+                                        <value id="startup-time">--</value>
+                                    </div>
+                                    <div class="status-card">
+                                        <label>并网时间</label>
+                                        <value id="grid-connect-time">--</value>
+                                    </div>
+                                    <div class="status-card">
+                                        <label>满负荷时间</label>
+                                        <value id="full-load-time">--</value>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+            <aside class="detail-panel">
+                <div class="panel-header">
+                    <h3>测点详情</h3>
+                    <button class="close-btn" id="close-panel">×</button>
+                </div>
+                <div class="panel-content" id="panel-content">
+                    <p class="hint">点击剖面图上的测点查看详细数据</p>
+                </div>
+            </aside>
+        </div>
+
+        <footer class="app-footer">
+            <div class="alarms-bar" id="alarms-bar">
+            </div>
+        </footer>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/ProfileCanvas.js"></script>
+    <script src="js/ThumbnailGrid.js"></script>
+    <script src="js/chart.js"></script>
+    <script src="js/GanttChart.js"></script>
+    <script src="js/BlackStartStatus.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

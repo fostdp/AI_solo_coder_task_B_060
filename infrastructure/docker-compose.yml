@@ -1,0 +1,131 @@
+version: "3.9"
+
+services:
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: pumped_storage_db
+    environment:
+      POSTGRES_DB: pumped_storage
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+      - ../database/init_timescaledb.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      - ../database/init_compression.sql:/docker-entrypoint-initdb.d/02_compression.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pumped_storage"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: pumped_storage_mqtt
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+      - ../infrastructure/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+    restart: unless-stopped
+
+  modbus-simulator:
+    build:
+      context: ../simulator
+      dockerfile: Dockerfile
+    container_name: pumped_storage_modbus_sim
+    ports:
+      - "5020:502"
+      - "8081:8080"
+    environment:
+      MODBUS_HOST: 0.0.0.0
+      MODBUS_PORT: 502
+    restart: unless-stopped
+
+  monitoring-service:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: pumped_storage_service
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__TimescaleDB: "Host=timescaledb;Database=pumped_storage;Username=postgres;Password=${DB_PASSWORD:-postgres};Port=5432"
+      Modbus__Host: modbus-simulator
+      Modbus__Port: "502"
+      Modbus__UnitIdentifier: "1"
+      Modbus__ScanIntervalMs: "100"
+      MQTT__Broker: mosquitto
+      MQTT__Port: "1883"
+      MQTT__ClientId: "PumpedStorageMonitor"
+      MQTT__TopicPrefix: "pumped_storage/alarm"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
+      OTEL_SERVICE_NAME: "pumped-storage-monitor"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+      modbus-simulator:
+        condition: service_started
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.96.0
+    container_name: pumped_storage_otel
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ../infrastructure/otel-collector/otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8889:8889"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.50.0
+    container_name: pumped_storage_prometheus
+    volumes:
+      - ../infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:10.3.3
+    container_name: pumped_storage_grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.54
+    container_name: pumped_storage_jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"
+      - "14268:14268"
+    restart: unless-stopped
+
+volumes:
+  timescaledb_data:
+  mosquitto_data:
+  mosquitto_log:
+  prometheus_data:
+  grafana_data:
